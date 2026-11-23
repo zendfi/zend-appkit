@@ -1,0 +1,20 @@
+name = "pulse-bot"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Chat history and "already answered" markers. Create it once:
+#   npx wrangler kv namespace create PULSE_KV
+# then paste the id it prints here.
+[[kv_namespaces]]
+binding = "PULSE_KV"
+id = "2ae9c052fba0495a95714ff9fcc1b653"
+
+[vars]
+OWNER = "tnxl2"          # your @handle: the only person who can make Pulse spend or post
+MAX_PAY = "1"            # the most Pulse sends in one payment from this Worker
+
+# Secrets (never put these in this file). Set each with `npx wrangler secret put <NAME>`:
+#   ZEND_BOT_API_KEY        the bot's "apiKey" from ~/.zend/bots/pulsebot.json
+#   ZEND_BOT_PRIVATE_KEY    the bot's "privateKey" (only needed for payments)
+#   ZEND_WEBHOOK_SECRET     the whsec_... value printed by `zend bot webhook set`
+#   GEMINI_API_KEY          your Gemini key

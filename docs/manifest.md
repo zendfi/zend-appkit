@@ -27,6 +27,19 @@ Unknown top-level fields are rejected.
 | `developer` | object | public apps | `{ name, support, privacy }` (support: email or https; privacy: https) |
 | `results` | `none` \| `app` \| `checked` | no (`none`) | How results are decided; required (not `none`) with `prize` |
 | `resolverKey` | hex string | with `prize` | 32-byte Ed25519 public key that signs prize results |
+| `bot` | string | no | @handle of a bot you own. People who connected the app can hear from it without writing first, and Zend shows "from {name}" next to it. One bot per app; changing it sends a listed app back to review. See [Your app's bot](#your-apps-bot) |
+
+
+## Your app's bot
+
+Name one of your bots in `bot` (`"bot": "kobolt"`) to make it the app's own automated account.
+
+- Zend checks the bot is yours when you upload the manifest. A bot can belong to one app.
+- The consent sheet tells people "@kobolt, its automated account, can message you about what you do in Kobolt."
+- People who connected the app (and haven't muted it) can get messages from the bot without writing to it first. Everyone else still has to write first, unless you turn first contact on.
+- Zend shows **Automated · from Kobolt** under the bot's name in chats and on its profile. Tapping it opens the app.
+- `bot.me()` returns `app: { slug, name }` for a linked bot.
+- Links to your app in the bot's messages (`https://app.usezend.app/apps/<slug>?deal=12`) open the app inside Zend. Up to 8 params reach your entry page; `interaction`, `start` and `from` are dropped.
 
 ## App icon
 

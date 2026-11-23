@@ -7,7 +7,8 @@
  *  - the signing key, which signs its payments. Zend never sees it.
  * `zend bot create` makes both and saves them in `~/.zend/bots/<handle>.json`.
  */
-import { createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { createHmac, createPrivateKey, createPublicKey, sign, timingSafeEqual } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,8 @@ export interface BotProfile {
   avatar_url: string | null;
   scopes: string[];
   limits: { per_payment: number; per_day: number; recipient_allowlist: string[] | null; dm_first_contact: boolean };
+  /** The ZApp this bot is linked to (manifest `"bot"`), or null. Its users can hear from the bot without writing first. */
+  app: { slug: string; name: string } | null;
 }
 
 /** A text message someone sent to the bot. */
@@ -60,6 +63,26 @@ export interface ZendBotOptions {
   fetch?: typeof fetch;
 }
 
+/** One thing that happened to the bot. `seq` orders events; resume from the last one you saw. */
+export interface BotEvent {
+  seq: number;
+  id: string;
+  type: BotEventType;
+  created_at: string;
+  data: Record<string, any>;
+}
+
+export type BotEventType =
+  | "message.received"
+  | "payment.received"
+  | "post.comment"
+  | "post.reaction"
+  | "bot.paused"
+  | "bot.resumed"
+  | "bot.ping";
+
+export type EventHandler = (event: BotEvent, ctx: BotContext) => void | Promise<void>;
+
 export type MessageHandler = (message: BotMessage, ctx: BotContext) => void | Promise<void>;
 
 const SEEN_LIMIT = 500;
@@ -71,10 +94,13 @@ export class ZendBot {
   private fetchFn: typeof fetch;
   private handlers: MessageHandler[] = [];
   private errorHandlers: ((e: unknown) => void)[] = [];
+  private eventHandlers: { type: string; handler: EventHandler }[] = [];
+  private lastSeq = 0;
   private seen = new Set<string>();
   private meCache?: BotProfile;
   private running = false;
   private wake?: () => void;
+  private abort?: AbortController;
 
   constructor(opts: ZendBotOptions) {
     this.apiKey = opts.apiKey;
@@ -89,6 +115,13 @@ export class ZendBot {
     const f = JSON.parse(raw) as { apiKey?: string; privateKey?: string };
     if (!f.apiKey) throw new ZendBotError("This bot has no key yet. It may not have been approved.", "NO_API_KEY", 0);
     return new ZendBot({ apiKey: f.apiKey, privateKey: f.privateKey, baseUrl });
+  }
+
+  /** Loads a bot from `ZEND_BOT_API_KEY` and `ZEND_BOT_PRIVATE_KEY` (the two values in the bot's file), for servers. */
+  static fromEnv(env: Record<string, string | undefined> = process.env, baseUrl?: string) {
+    const apiKey = env.ZEND_BOT_API_KEY;
+    if (!apiKey) throw new ZendBotError("Set ZEND_BOT_API_KEY.", "NO_API_KEY", 0);
+    return new ZendBot({ apiKey, privateKey: env.ZEND_BOT_PRIVATE_KEY, baseUrl: baseUrl ?? env.ZEND_BASE_URL });
   }
 
   private async req<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -216,6 +249,92 @@ export class ZendBot {
 
   // ── Listening ──────────────────────────────────────────────────────────────────────────
 
+  // ── Events and webhooks ────────────────────────────────────────────────────────────────
+
+  /** Events after a sequence number, oldest first. Zend keeps them for 7 days. */
+  events(opts: { after?: number; limit?: number } = {}) {
+    const q = new URLSearchParams();
+    if (opts.after !== undefined) q.set("after", String(opts.after));
+    if (opts.limit) q.set("limit", String(opts.limit));
+    const qs = q.toString();
+    return this.req<{ events: BotEvent[]; next: number }>("GET", `/events${qs ? `?${qs}` : ""}`);
+  }
+
+  /** Registers (or changes) the bot's webhook. The secret is returned only when it's new. */
+  setWebhook(opts: { url: string; events?: BotEventType[]; rotate?: boolean }) {
+    return this.req<{ url: string; events: string[] | null; secret: string | null }>("PUT", "/webhook", opts);
+  }
+
+  getWebhook() {
+    return this.req<{ configured: boolean; url?: string; events?: string[] | null; last_status?: string | null; last_error?: string | null }>("GET", "/webhook");
+  }
+
+  deleteWebhook() {
+    return this.req<{ deleted: true }>("DELETE", "/webhook");
+  }
+
+  /** Sends a `bot.ping` to the webhook now and says what your server answered. */
+  testWebhook() {
+    return this.req<{ delivered: boolean; status?: number; error?: string }>("POST", "/webhook/test");
+  }
+
+  /** Runs `handler` for an event type (or `"*"` for all). Works with `start()` and webhooks. */
+  on(type: BotEventType | "*", handler: EventHandler) {
+    this.eventHandlers.push({ type, handler });
+    return this;
+  }
+
+  /**
+   * Feeds one event to your handlers, as `start()` does. Call it from your own webhook route, or
+   * use `webhookHandler()`. Events can arrive twice or out of order: use `event.id` to skip repeats.
+   */
+  async dispatch(event: BotEvent) {
+    const ctx = this.contextFor(event);
+    if (event.type === "message.received" && this.seen.has(event.data.message_id)) return; // already answered while catching up
+    if (event.type === "message.received" && typeof event.data.text === "string" && event.data.message_type === "text") {
+      const msg: BotMessage = {
+        id: event.data.message_id,
+        roomId: event.data.room_id,
+        from: { userId: event.data.from?.user_id, handle: event.data.from?.handle },
+        text: event.data.text,
+        createdAt: event.data.created_at,
+      };
+      this.remember(msg.id);
+      for (const h of this.handlers) {
+        try {
+          await h(msg, ctx);
+        } catch (e) {
+          this.fail(e);
+        }
+      }
+      await this.markRead(msg.roomId, msg.id).catch((e) => this.fail(e));
+    }
+    for (const { type, handler } of this.eventHandlers) {
+      if (type !== "*" && type !== event.type) continue;
+      try {
+        await handler(event, ctx);
+      } catch (e) {
+        this.fail(e);
+      }
+    }
+  }
+
+  private contextFor(event: BotEvent): BotContext {
+    const room = event.data.room_id as string | undefined;
+    const from = event.data.from?.handle as string | undefined;
+    return {
+      reply: async (text) => {
+        if (!room) throw new ZendBotError("This event has no chat to reply in.", "NO_CHAT", 0);
+        await this.send(room, text, `reply:${event.id}`);
+      },
+      pay: (p) => {
+        const to = p.to ?? from;
+        if (!to) throw new ZendBotError("Say who to pay.", "NO_RECIPIENT", 0);
+        return this.pay({ to, amount: p.amount, note: p.note });
+      },
+    };
+  }
+
   /** Calls `handler` for each new text message from someone else. Add as many as you like. */
   onMessage(handler: MessageHandler) {
     this.handlers.push(handler);
@@ -229,16 +348,103 @@ export class ZendBot {
   }
 
   /**
-   * Polls for new messages until `stop()` is called. There are no push events for bots yet.
-   * Each message is handled once: it's marked read after your handler runs, even if the handler
-   * throws, so one bad message can't loop forever. Keep `pollMs` at 3000 or more; a bot may make
-   * 60 requests a minute by default.
+   * Listens until `stop()` is called, calling your `onMessage` and `on()` handlers.
+   *
+   * `mode: "stream"` (default) keeps one connection open and gets events as they happen. It picks up
+   * where it left off after a drop. `mode: "poll"` checks for unread messages every `pollMs`
+   * (at least 3000; a bot may make 60 requests a minute by default) and only calls `onMessage`.
+   *
+   * On start, unread messages are answered first (`catchUp: false` to skip that), so a bot that was
+   * off or restarted doesn't miss people. Each message is marked read after your handler runs, even if the handler throws, so one bad
+   * message can't loop. Errors go to `onError`. It stops by itself on `INVALID_API_KEY` or `BOT_SUSPENDED`.
    */
-  async start(opts: { pollMs?: number } = {}) {
-    const base = Math.max(1000, opts.pollMs ?? 4000);
+  async start(opts: { mode?: "stream" | "poll"; pollMs?: number; after?: number; catchUp?: boolean } = {}) {
     if (this.running) return;
     this.running = true;
-    const me = this.meCache ?? (await this.me());
+    this.meCache ??= await this.me();
+    if ((opts.mode ?? "stream") === "poll") return this.poll(opts.pollMs);
+    // Answer anything that arrived while the bot was off, then listen for new events.
+    if (opts.catchUp !== false) {
+      try {
+        await this.tick(this.meCache);
+      } catch (e) {
+        this.fail(e);
+      }
+    }
+    return this.streamLoop(opts.after);
+  }
+
+  private async streamLoop(after?: number) {
+    let delay = 1000;
+    if (after !== undefined) this.lastSeq = after;
+    while (this.running) {
+      try {
+        await this.readStream();
+        delay = 1000;
+      } catch (e) {
+        if (!this.running) break;
+        this.fail(e);
+        const code = e instanceof ZendBotError ? e.code : "";
+        if (code === "INVALID_API_KEY" || code === "BOT_SUSPENDED") {
+          this.running = false;
+          break;
+        }
+        // An older Zend server has no stream. Poll instead of retrying forever.
+        if (e instanceof ZendBotError && e.status === 404) {
+          console.error("[zend bot] This Zend server has no event stream yet. Polling instead.");
+          return this.poll();
+        }
+        delay = Math.min(delay * 2, 30_000);
+      }
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, delay);
+        this.wake = () => {
+          clearTimeout(t);
+          resolve();
+        };
+      });
+    }
+  }
+
+  private async readStream() {
+    this.abort = new AbortController();
+    const headers: Record<string, string> = { authorization: `Bearer ${this.apiKey}`, accept: "text/event-stream" };
+    if (this.lastSeq > 0) headers["last-event-id"] = String(this.lastSeq);
+    const r = await this.fetchFn(`${this.baseUrl}/api/v1/bot/events/stream`, { headers, signal: this.abort.signal }).catch((e) => {
+      if (!this.running) return null;
+      throw new ZendBotError("Couldn't reach Zend. Check the connection and try again.", "NETWORK", 0);
+    });
+    if (!r) return;
+    if (!r.ok || !r.body) {
+      const j: any = await r.json().catch(() => ({}));
+      throw new ZendBotError(j.message ?? `HTTP ${r.status}`, j.error ?? "HTTP_ERROR", r.status);
+    }
+    const decoder = new TextDecoder();
+    let buf = "";
+    try {
+      for await (const chunk of r.body as any as AsyncIterable<Uint8Array>) {
+        buf += decoder.decode(chunk, { stream: true });
+        let cut: number;
+        while ((cut = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, cut);
+          buf = buf.slice(cut + 2);
+          let data = "";
+          for (const line of block.split("\n")) if (line.startsWith("data:")) data += line.slice(5).trim();
+          if (!data) continue; // a keep-alive comment
+          const ev = JSON.parse(data) as BotEvent;
+          if (ev.seq <= this.lastSeq) continue;
+          this.lastSeq = ev.seq;
+          await this.dispatch(ev);
+        }
+      }
+    } catch (e) {
+      if (this.running && !(e instanceof ZendBotError)) throw new ZendBotError("The connection dropped.", "NETWORK", 0);
+    }
+  }
+
+  private async poll(pollMs?: number) {
+    const base = Math.max(3000, pollMs ?? 4000);
+    const me = this.meCache as BotProfile;
     let delay = base;
     while (this.running) {
       try {
@@ -265,6 +471,7 @@ export class ZendBot {
 
   stop() {
     this.running = false;
+    this.abort?.abort();
     this.wake?.();
   }
 
@@ -316,4 +523,46 @@ export class ZendBot {
     this.seen.add(id);
     if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value as string);
   }
+}
+
+/**
+ * Checks a webhook delivery. `signature` is the `x-zend-signature` header (`t=<unix>,v1=<hex>`), `body`
+ * is the raw request body exactly as received, and `secret` is the `whsec_...` value from `setWebhook`.
+ * Rejects deliveries older than `toleranceSec` (default 5 minutes).
+ */
+export function verifyWebhook(secret: string, signature: string | undefined, body: string, toleranceSec = 300): boolean {
+  if (!signature) return false;
+  const parts = Object.fromEntries(signature.split(",").map((p) => p.trim().split("=") as [string, string]));
+  const t = Number(parts.t);
+  if (!Number.isFinite(t) || Math.abs(Date.now() / 1000 - t) > toleranceSec || !parts.v1) return false;
+  const expected = createHmac("sha256", secret).update(`${t}.${body}`).digest();
+  const given = Buffer.from(parts.v1, "hex");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/**
+ * A Node `http` handler that verifies each delivery and passes the event to `bot.dispatch`. Answer
+ * quickly: Zend waits 10 seconds, then retries. Use it with `http.createServer(webhookHandler(...))`
+ * or call it from Express as `app.post("/zend", webhookHandler(...))` (it reads the raw body itself).
+ */
+export function webhookHandler(secret: string, bot: ZendBot) {
+  const seen = new Set<string>();
+  return (req: IncomingMessage, res: ServerResponse) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      const body = Buffer.concat(chunks).toString("utf8");
+      if (!verifyWebhook(secret, req.headers["x-zend-signature"] as string | undefined, body)) {
+        res.statusCode = 401;
+        return res.end();
+      }
+      res.statusCode = 200;
+      res.end();
+      const event = JSON.parse(body) as BotEvent;
+      if (seen.has(event.id)) return;
+      seen.add(event.id);
+      if (seen.size > 1000) seen.delete(seen.values().next().value as string);
+      void bot.dispatch(event);
+    });
+  };
 }

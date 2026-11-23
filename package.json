@@ -1,6 +1,6 @@
 {
   "name": "@zendfi/appkit",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Build ZApps on Zend, the money network for the internet: sign-in, payments, money links, interactions and cards. Also runs bot accounts from code.",
   "type": "module",
   "main": "dist/index.js",

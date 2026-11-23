@@ -17,13 +17,14 @@ bot.onMessage(async (msg, ctx) => {
   if (msg.text.toLowerCase() === "hi") await ctx.reply("Hey! I'm a bot.");
 });
 
-await bot.start(); // polls until bot.stop()
+await bot.start(); // listens until bot.stop()
 ```
 
 ## Create the client
 
 ```ts
 const bot = await ZendBot.fromFile("matchbot");                 // reads ~/.zend/bots/matchbot.json
+const bot = ZendBot.fromEnv();                                  // on a server: ZEND_BOT_API_KEY, ZEND_BOT_PRIVATE_KEY
 const bot = new ZendBot({ apiKey, privateKey });                // or pass the keys yourself
 ```
 
@@ -42,16 +43,47 @@ Keep both keys on your server. Don't ship them to a browser.
 bot.onMessage(async (msg, ctx) => {
   // msg: { id, roomId, from: { userId, handle }, text, createdAt }
   await ctx.reply(`You said: ${msg.text}`);
-  await ctx.pay({ amount: 0.25, note: "Thanks" }); // pays msg.from by default
+});
+bot.on("payment.received", async (event, ctx) => {
+  await ctx.reply(`Thanks for the ${event.data.amount_usdc}!`); // replies in a chat only for message events
 });
 bot.onError((e) => console.error(e));
-await bot.start({ pollMs: 4000 });
+await bot.start();
 ```
 
-- Handlers get new text messages from other people, oldest first. Each message is handled once. It's marked read after your handler runs, even if your handler throws, so one bad message can't loop. Errors go to `onError`.
-- There are no push events for bots yet, so `start()` polls. Keep `pollMs` at 3000 or more: a bot can make 60 requests a minute by default. A failed poll backs off up to 30 seconds. `start()` stops by itself on `INVALID_API_KEY` or `BOT_SUSPENDED`.
-- A bot only answers people who wrote first, unless the owner turned on first contact.
-- `bot.stop()` ends the loop.
+`start()` first answers any messages that arrived while the bot was off, then opens a stream and calls your handlers as events happen. It picks up where it left off after a dropped connection. Pass `{ catchUp: false }` to skip the first step. Pass `{ mode: "poll", pollMs: 4000 }` to check for unread messages instead (at least 3000; a bot can make 60 requests a minute by default). Polling only calls `onMessage`.
+
+- Handlers get new text messages from other people, in order. Each message is marked read after your handler runs, even if your handler throws, so one bad message can't loop. Errors go to `onError`.
+- `bot.on(type, handler)` takes any event type, or `"*"` for all. The event is `{ seq, id, type, created_at, data }`.
+- `start()` stops by itself on `INVALID_API_KEY` or `BOT_SUSPENDED`. `bot.stop()` ends it.
+- A bot only messages people who wrote to it first, or who connected the ZApp it's linked to (manifest `"bot"`), unless the owner turned on first contact. Otherwise sends fail with `FIRST_CONTACT_OFF`.
+- Owners change settings with `zend bot settings <handle>` (after `zend login`): `--first-contact on|off`, `--posting on|off`, `--per-payment`, `--per-day`, `--allow`, `--allow-anyone`, `--rpm`. Changes that limit the bot apply at once. Changes that let it do more print a link to approve in the Zend App with "confirm it's you".
+
+## Webhooks
+
+Use a webhook when your bot runs as a server that Zend can reach.
+
+```ts
+import http from "node:http";
+import { ZendBot, webhookHandler } from "@zendfi/appkit/bot";
+
+const bot = await ZendBot.fromFile("matchbot");
+const { secret } = await bot.setWebhook({ url: "https://example.com/zend", events: ["message.received"] });
+// keep `secret` (shown once)
+
+bot.onMessage(async (msg, ctx) => ctx.reply("Got it."));
+http.createServer(webhookHandler(process.env.ZEND_WEBHOOK_SECRET!, bot)).listen(3000);
+```
+
+`webhookHandler` checks the signature and the timestamp, answers quickly, skips repeats and passes the event to your handlers. To do it yourself, read the raw body and call `verifyWebhook(secret, req.headers["x-zend-signature"], rawBody)`, then `bot.dispatch(JSON.parse(rawBody))`.
+
+| Method | Does |
+|---|---|
+| `setWebhook({ url, events?, rotate? })` | Registers the webhook. Returns `secret` only when it's new |
+| `getWebhook()` | URL, events and how the last delivery went |
+| `testWebhook()` | Sends a `bot.ping` now and returns what your server answered |
+| `deleteWebhook()` | Removes it |
+| `events({ after, limit })` | Events after a number, for catching up |
 
 ## Methods
 
@@ -98,3 +130,26 @@ See The bot accounts page in the Zend developer docs for every code. `NETWORK` m
 Treat everything people write as untrusted text. Don't let a message from a stranger move money, however the model reads it.
 
 `examples/bots/pulse.mjs` is the same loop with plain commands (`help`, `balance`, `tip @name 0.25`, `post <text>`), no model needed.
+
+## Run it on a server
+
+A bot only answers while your program is running. Messages sent to it while it's off are still delivered to the chat and kept, and `start()` answers them when it comes back, but nobody replies in between. Run the bot somewhere that stays on, such as a small container or a process manager, and not on a laptop.
+
+Give it the two values from `~/.zend/bots/<handle>.json` as environment variables, and keep them secret:
+
+```bash
+ZEND_BOT_API_KEY=zbot_live_...        # "apiKey"
+ZEND_BOT_PRIVATE_KEY=MC4CAQAw...      # "privateKey"; needed only if the bot pays
+```
+
+`examples/bots/Dockerfile` in the package runs `gemini-pulse.mjs` this way. Use a restart policy so it comes back after a crash, and only one copy at a time: two copies would both answer.
+
+### On Cloudflare Workers
+
+Because Zend can send events to a webhook, a bot doesn't need a server at all. `examples/bots/pulse-worker/` in the package is a complete Worker: Zend posts each message to it, it asks a Gemini model what to say, and it replies through the bot API. Nothing runs between messages.
+
+```bash
+zend bot webhook set pulsebot https://pulse-bot.<you>.workers.dev --events message.received
+```
+
+The Worker checks the signature, answers Zend at once, and does the model call and reply in the background. It keeps recent chat history in KV and skips events it has already answered. Payment signing uses the Workers Web Crypto API; the example's tests check it produces the same signature as the Node SDK. The example's README has the deploy steps.
