@@ -13,7 +13,7 @@
   - Web: the address bar shows `app.usezend.app/apps/<slug>`, your app fills the window under a
     slim Zend bar, and the browser's back button returns to Zend.
   - Unreviewed apps show "Made by {you}. Not checked by Zend." on the loading screen and menu.
-- **Bridge.** `@zend/appkit` talks to Zend through the sheet. Calls are JSON messages; Zend checks
+- **Bridge.** `@zendfi/appkit` talks to Zend through the sheet. Calls are JSON messages; Zend checks
   that each one comes from your registered origins.
 - **Interaction.** A stateful object (a challenge, a round, a booking) with an ID. Cards and chat
   bubbles are views of an interaction and update when its state changes.

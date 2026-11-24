@@ -1,0 +1,27 @@
+{
+  "app": "zapp-check",
+  "name": "ZApp Check",
+  "version": "0.1.0",
+  "origins": ["__ORIGIN__"],
+  "entry": "/",
+  "visibility": "private",
+  "permissions": ["post_card", "prize"],
+  "chatActions": [{ "id": "check", "label": "Run checks", "sheet": "/", "interaction": "check" }],
+  "cardTypes": ["status", "result"],
+  "interactionTypes": {
+    "check": {
+      "states": ["sent", "accepted", "done", "expired"],
+      "initial": "sent",
+      "transitions": {
+        "sent": ["accepted", "expired"],
+        "accepted": [{ "to": "done", "serverOnly": true }, "expired"]
+      },
+      "terminal": ["done", "expired"]
+    }
+  },
+  "custody": "contract",
+  "results": "app",
+  "resolverKey": "__RESOLVER_KEY__",
+  "webhook": "__ORIGIN__/zend/webhook",
+  "bot": "__BOT__"
+}

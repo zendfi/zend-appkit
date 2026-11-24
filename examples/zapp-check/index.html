@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZApp Check</title>
+<style>
+  body { margin: 0; background: #f6f5f2; color: #151515; font: 15px/1.4 system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 56px 16px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  section { background: #fff; border-radius: 14px; padding: 14px; margin: 12px 0; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 9px 12px; margin: 4px 4px 0 0; background: #151515; color: #fff; }
+  button.alt { background: #e6e3dc; color: #151515; }
+  input { font: inherit; width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 8px; margin-top: 6px; }
+  .muted { color: #6b6b6b; font-size: 13px; }
+  #log div { font: 12px/1.35 ui-monospace, monospace; border-top: 1px solid #eee; padding: 4px 0; word-break: break-word; }
+  .PASS { color: #0a7a3d; } .FAIL { color: #b3261e; } .INFO { color: #6b6b6b; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ZApp Check</h1>
+  <p class="muted" id="who">Signing in…</p>
+
+  <section>
+    <h2>1. The interaction</h2>
+    <p class="muted" id="int">Open this from a chat: + → Apps → ZApp Check → Run checks.</p>
+    <button onclick="accept()">Accept (page move)</button>
+    <button onclick="tryServerMove()">Try "done" from the page</button>
+    <button onclick="finish()">Finish from the server</button>
+  </section>
+
+  <section>
+    <h2>2. Card in the chat</h2>
+    <button onclick="card()">Post a card</button>
+  </section>
+
+  <section>
+    <h2>3. Live room</h2>
+    <button onclick="live()">Join and say hello</button>
+    <p class="muted" id="room"></p>
+  </section>
+
+  <section>
+    <h2>4. The app's bot</h2>
+    <p class="muted">Before this, don't write to the bot. It should still be able to message you, because you connected this app.</p>
+    <button onclick="botPing()">Ask the bot to message me</button>
+  </section>
+
+  <section>
+    <h2>5. Prize (needs $1 on the host)</h2>
+    <p class="muted">Host creates. The other phone joins within 2 minutes. After joining closes, send a result. Paid about 11 minutes later. Both accounts are ours, so the dollar comes back.</p>
+    <button onclick="prizeCreate()">Host: create $1 prize</button>
+    <input id="prize" placeholder="Prize id (filled in after create)">
+    <button onclick="prizeJoin()">Other phone: join</button>
+    <button class="alt" onclick="resolve(0.5, true)">Send result now (must be refused)</button>
+    <button onclick="resolve(0.5)">Send result: half to the player</button>
+    <button class="alt" onclick="resolve(0)">Send result: nobody</button>
+    <button class="alt" onclick="prizeGet()">Status</button>
+    <button class="alt" onclick="prizeCancel()">Host: stop the payout</button>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <button class="alt" onclick="refresh()">Refresh</button>
+    <div id="log"></div>
+  </section>
+</main>
+<script type="module">
+  import { init } from "/sdk.js";
+  const zend = init();
+  let token = null, me = null;
+  const interactionId = zend.launch.interaction;
+  const $ = (id) => document.getElementById(id);
+  const api = (path, body) => fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).then((r) => r.json());
+  const note = (step, ok, detail) => api("/api/note", { step, ok, detail: typeof detail === "string" ? detail : JSON.stringify(detail ?? "") }).then(refresh);
+  const run = (step, f, expect) => async (...a) => {
+    try { const r = await f(...a); await note(step, expect === "refuse" ? false : true, r); return r; }
+    catch (e) { await note(step, expect === "refuse", `${e.code ?? ""} ${e.message ?? e}`); }
+  };
+
+  async function refresh() {
+    const { log } = await fetch("/api/log").then((r) => r.json());
+    $("log").innerHTML = log.slice().reverse().map((e) => {
+      const k = e.ok === true ? "PASS" : e.ok === false ? "FAIL" : "INFO";
+      const d = document.createElement("div"); d.className = k;
+      d.textContent = `${e.at.slice(11, 19)} ${k} ${e.step} ${e.detail}`;
+      return d.outerHTML;
+    }).join("");
+  }
+  window.refresh = refresh;
+
+  // Sign in
+  try {
+    const id = await zend.identity.get();
+    const s = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ appSession: id.appSession }) }).then((r) => r.json());
+    token = s.token; me = s.user;
+    $("who").textContent = `Signed in as @${me?.username} (${zend.environment})`;
+    await note("identity.get + session", !!token, `@${me?.username}, launch ${JSON.stringify(zend.launch)}, url ${location.search}`);
+  } catch (e) {
+    $("who").textContent = `Not in Zend (${zend.environment}): ${e.code ?? e}`;
+  }
+  if (interactionId) {
+    const i = await run("interaction.get", () => zend.interaction.get(interactionId))();
+    if (i) $("int").textContent = `${i.type} ${i.id}: ${i.state}, with ${i.participants.map((p) => p.name).join(" and ")}`;
+  }
+
+  window.accept = run("page move sent→accepted", () => zend.interaction.update(interactionId, { state: "accepted", idempotencyKey: `${interactionId}:accepted` }));
+  window.tryServerMove = run("page refused accepted→done (TRANSITION_SERVER_ONLY)", () => zend.interaction.update(interactionId, { state: "done", idempotencyKey: `${interactionId}:page-done` }), "refuse");
+  window.finish = () => api("/api/finish", { interactionId }).then(refresh);
+
+  window.card = run("postCard to the chat", () => zend.postCard({
+    interactionId, template: "status", placement: "chat", idempotencyKey: `${interactionId}:card:${Date.now()}`,
+    slots: { title: "ZApp Check card", subtitle: "Tap to open the check again", emoji: "✅", buttons: [{ label: "Open", action: "open_sheet", path: "/" }] },
+  }));
+
+  window.live = async () => {
+    try {
+      const room = await zend.live.join(interactionId);
+      room.on("presence", (m) => ($("room").textContent = `Here: ${m.map((x) => x.name).join(", ")}`));
+      room.on("message", (m) => note("live: message received", true, `from ${m.from}: ${JSON.stringify(m.data)}`));
+      await room.send({ hello: me?.username });
+      await note("live: joined and sent", true, "");
+    } catch (e) { await note("live: join", false, `${e.code ?? ""} ${e.message ?? e}`); }
+  };
+
+  window.botPing = () => api("/api/bot-ping", {}).then(refresh);
+
+  window.prizeCreate = run("prize.create ($1)", async () => {
+    const p = await zend.prize.create({ amount: 1, joinInSecs: 120, resolveInSecs: 3600, disputeSecs: 600, maxPlayers: 1, interactionId, reference: `check-${Date.now()}` });
+    $("prize").value = p.id;
+    return p;
+  });
+  const pid = () => $("prize").value.trim();
+  window.prizeJoin = run("prize.join", () => zend.prize.join(pid()));
+  window.prizeGet = run("prize.get", () => zend.prize.get(pid()));
+  window.prizeCancel = run("prize.cancel (host stops payout)", () => zend.prize.cancel(pid()));
+  window.resolve = (share, expectRefusal = false) => api("/api/prize/resolve", { prizeId: pid(), share, expectRefusal }).then(refresh);
+
+  refresh();
+  setInterval(refresh, 5000);
+</script>
+</body>
+</html>

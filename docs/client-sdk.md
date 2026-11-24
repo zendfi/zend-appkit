@@ -1,7 +1,7 @@
-# Client SDK (`@zend/appkit`)
+# Client SDK (`@zendfi/appkit`)
 
 ```ts
-import { init, ZendError } from "@zend/appkit";
+import { init, ZendError } from "@zendfi/appkit";
 const zend = init();
 ```
 

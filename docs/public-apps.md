@@ -64,7 +64,7 @@ await zend.attest({ label: "reveal", dataHash: await sha256Hex(`${secret}|${salt
 
 - Receipts are signed by Zend and chained, so a deleted or edited record is detectable.
 - Anyone can fetch them: `GET /api/zend/v2/apps/attest/interactions/<id>`.
-- Verify offline with `verifyAttestation(receipt, zendKey)` from `@zend/appkit/server`, with
+- Verify offline with `verifyAttestation(receipt, zendKey)` from `@zendfi/appkit/server`, with
   `zendKey` from `GET /api/zend/v2/apps/attest/key`.
 - Needs the `attest` permission.
 

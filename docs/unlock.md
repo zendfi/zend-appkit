@@ -53,7 +53,7 @@ app.get("/content/:item", async (req, res) => {
 `requireAccess(appSession, item)` verifies who's asking and checks they hold a receipt now; it
 throws `NO_ACCESS` (status 403) otherwise. `appSession` lasts 10 minutes, so if you already sign
 people in on your server, use `zend.hasAccess(item, appUserId)` per item instead. A purchase made
-through Zend in the last few minutes counts straight away.
+through Zend in the last 5 minutes counts straight away.
 
 ## 3. Sell it (page)
 

@@ -16,7 +16,7 @@ Errors are `{ "error": CODE, "message": "..." }` (see [errors.md](errors.md)).
 | PUT | `/apps/:id/manifest` | manifest JSON | New version; `public` → `in_review` |
 | POST | `/apps/:id/testers` | `{ zendtag }` | Owner is always a tester |
 
-Slug: 2–31 chars, `a-z 0-9 -`. Lose your API key? Create a new app for now; key rotation is coming.
+Slug: 2–31 chars, `a-z 0-9 -`. Lose your API key or webhook secret? `POST /apps/:id/rotate` with `{ which: "api_key" | "webhook_secret" | "both" }`, or `zend apps rotate-key <slug>`.
 
 ## Your backend (API key)
 
@@ -48,7 +48,7 @@ person blocked the other in Zend. Use it in matchmaking so those two never share
 ## Node helper
 
 ```ts
-import { ZendServer, verifyWebhook } from "@zend/appkit/server";
+import { ZendServer, verifyWebhook } from "@zendfi/appkit/server";
 const zend = new ZendServer(process.env.ZEND_APP_KEY!, "https://api.usezend.app");
 await zend.verifySession(token);
 await zend.createInteraction({ type: "challenge", created_by: "@tunde", participants: ["@danny"] });

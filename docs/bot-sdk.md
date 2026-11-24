@@ -51,8 +51,9 @@ bot.onError((e) => console.error(e));
 await bot.start();
 ```
 
-`start()` first answers any messages that arrived while the bot was off, then opens a stream and calls your handlers as events happen. It picks up where it left off after a dropped connection. Pass `{ catchUp: false }` to skip the first step. Pass `{ mode: "poll", pollMs: 4000 }` to check for unread messages instead (at least 3000; a bot can make 60 requests a minute by default). Polling only calls `onMessage`.
+`start()` first answers any unread messages, then opens a stream and calls your handlers as events happen. It picks up where it left off after a dropped connection, but only within the same process. After a restart, the stream starts with new events, so payments, comments and reactions that happened while the bot was off are skipped. Store the last `event.seq` you handled and pass `start({ after: seq })` to replay them. Pass `{ catchUp: false }` to skip the first step. Pass `{ mode: "poll", pollMs: 4000 }` to check for unread messages instead (at least 3000; a bot can make 60 requests a minute by default). Polling only calls `onMessage`.
 
+- `ctx.reply` sends with a fixed `client_id` per event, so a retry never answers twice, and a second `ctx.reply` in the same handler is dropped. To send more than one message, use `bot.send(msg.roomId, text, yourOwnId)`.
 - Handlers get new text messages from other people, in order. Each message is marked read after your handler runs, even if your handler throws, so one bad message can't loop. Errors go to `onError`.
 - `bot.on(type, handler)` takes any event type, or `"*"` for all. The event is `{ seq, id, type, created_at, data }`.
 - `start()` stops by itself on `INVALID_API_KEY` or `BOT_SUSPENDED`. `bot.stop()` ends it.
@@ -75,7 +76,7 @@ bot.onMessage(async (msg, ctx) => ctx.reply("Got it."));
 http.createServer(webhookHandler(process.env.ZEND_WEBHOOK_SECRET!, bot)).listen(3000);
 ```
 
-`webhookHandler` checks the signature and the timestamp, answers quickly, skips repeats and passes the event to your handlers. To do it yourself, read the raw body and call `verifyWebhook(secret, req.headers["x-zend-signature"], rawBody)`, then `bot.dispatch(JSON.parse(rawBody))`.
+`webhookHandler` checks the signature and the timestamp, answers `200` before running your handlers, skips repeats (the last 1,000 event ids, in memory) and passes the event to your handlers. Note the argument order: the bot `verifyWebhook` is `(secret, signature, body)`, while the ZApp server `verifyWebhook` is `(body, signature, secret)`. To do it yourself, read the raw body and call `verifyWebhook(secret, req.headers["x-zend-signature"], rawBody)`, then `bot.dispatch(JSON.parse(rawBody))`.
 
 | Method | Does |
 |---|---|
@@ -117,11 +118,11 @@ try {
 }
 ```
 
-See The bot accounts page in the Zend developer docs for every code. `NETWORK` means the call never reached Zend. Reads retry on their own; a payment that fails with `NETWORK` may or may not have gone through, so check `balance()` before sending it again.
+See the bot accounts page in the Zend developer docs (https://developers.usezend.app/bots#errors) for every server code. The SDK adds its own, all with `status` 0: `NETWORK` (the call never reached Zend), `NO_API_KEY`, `NO_SIGNING_KEY`, `NO_CHAT`, `NO_RECIPIENT` and `HTTP_ERROR`. Reads retry on their own; a payment that fails with `NETWORK` may or may not have gone through, so check `balance()` before sending it again.
 
 ## Build a bot with a language model
 
-`examples/bots/assistant.mjs` in the package connects the loop to any chat-completions API. The model replies and may ask to pay someone. Your code decides whether to allow it:
+`examples/bots/assistant.mjs` in this repo connects the loop to any chat-completions API. The model replies and may ask to pay someone. Your code decides whether to allow it:
 
 - Only the owner's messages can trigger a payment.
 - Payments above a cap you choose are refused in your code, before they reach Zend.
@@ -142,11 +143,11 @@ ZEND_BOT_API_KEY=zbot_live_...        # "apiKey"
 ZEND_BOT_PRIVATE_KEY=MC4CAQAw...      # "privateKey"; needed only if the bot pays
 ```
 
-`examples/bots/Dockerfile` in the package runs `gemini-pulse.mjs` this way. Use a restart policy so it comes back after a crash, and only one copy at a time: two copies would both answer.
+`examples/bots/Dockerfile` in this repo runs `gemini-pulse.mjs` this way. Use a restart policy so it comes back after a crash, and only one copy at a time: two copies would both answer.
 
 ### On Cloudflare Workers
 
-Because Zend can send events to a webhook, a bot doesn't need a server at all. `examples/bots/pulse-worker/` in the package is a complete Worker: Zend posts each message to it, it asks a Gemini model what to say, and it replies through the bot API. Nothing runs between messages.
+Because Zend can send events to a webhook, a bot doesn't need a server at all. `examples/bots/pulse-worker/` in this repo is a complete Worker: Zend posts each message to it, it asks a Gemini model what to say, and it replies through the bot API. Nothing runs between messages.
 
 ```bash
 zend bot webhook set pulsebot https://pulse-bot.<you>.workers.dev --events message.received

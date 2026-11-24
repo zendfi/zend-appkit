@@ -27,7 +27,7 @@ your app).
 `v1 = hex(HMAC-SHA256(webhook_secret, "<t>.<raw body>"))`. Use the raw body, before JSON parsing.
 
 ```ts
-import { verifyWebhook } from "@zend/appkit/server";
+import { verifyWebhook } from "@zendfi/appkit/server";
 app.post("/zend/webhook", express.text({ type: "*/*" }), (req, res) => {
   if (!verifyWebhook(req.body, req.header("x-zend-signature") ?? "", SECRET)) return res.sendStatus(401);
   const e = JSON.parse(req.body);

@@ -7,7 +7,7 @@ app.usezend.app) and use Zend sign-in, payments, money links, interactions, and 
 |---|---|
 | [concepts.md](concepts.md) | How ZApps work, who owns what, trust model |
 | [manifest.md](manifest.md) | Every manifest field and validation rule |
-| [client-sdk.md](client-sdk.md) | `@zend/appkit` browser API, method by method |
+| [client-sdk.md](client-sdk.md) | `@zendfi/appkit` browser API, method by method |
 | [interactions.md](interactions.md) | State machines, updates, idempotency, visibility |
 | [cards.md](cards.md) | Templates, slots, buttons, chat vs feed, posting rules |
 | [money.md](money.md) | pay, request, money links, limits, verifying payments |
