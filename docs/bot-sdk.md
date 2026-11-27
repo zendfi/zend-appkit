@@ -24,7 +24,7 @@ await bot.start(); // listens until bot.stop()
 
 ```ts
 const bot = await ZendBot.fromFile("matchbot");                 // reads ~/.zend/bots/matchbot.json
-const bot = ZendBot.fromEnv();                                  // on a server: ZEND_BOT_API_KEY, ZEND_BOT_PRIVATE_KEY
+const bot = ZendBot.fromEnv();                                  // on a server: ZEND_BOT_API_KEY, ZEND_BOT_PRIVATE_KEY, ZEND_BASE_URL
 const bot = new ZendBot({ apiKey, privateKey });                // or pass the keys yourself
 ```
 
@@ -57,8 +57,44 @@ await bot.start();
 - Handlers get new text messages from other people, in order. Each message is marked read after your handler runs, even if your handler throws, so one bad message can't loop. Errors go to `onError`.
 - `bot.on(type, handler)` takes any event type, or `"*"` for all. The event is `{ seq, id, type, created_at, data }`.
 - `start()` stops by itself on `INVALID_API_KEY` or `BOT_SUSPENDED`. `bot.stop()` ends it.
-- A bot only messages people who wrote to it first, or who connected the ZApp it's linked to (manifest `"bot"`), unless the owner turned on first contact. Otherwise sends fail with `FIRST_CONTACT_OFF`.
-- Owners change settings with `zend bot settings <handle>` (after `zend login`): `--first-contact on|off`, `--posting on|off`, `--per-payment`, `--per-day`, `--allow`, `--allow-anyone`, `--rpm`. Changes that limit the bot apply at once. Changes that let it do more print a link to approve in the Zend App with "confirm it's you".
+- Links to a ZApp in the bot's messages (`https://app.usezend.app/apps/<slug>?deal=12`) open that app inside Zend. Other links stay plain text. See [Links in chat messages](interactions.md#links-in-chat-messages).
+- The SDK can't change the bot's limits. The owner does that with `zend bot settings` (below).
+
+## Who a bot can message
+
+Zend checks this when the bot opens a chat and on every send. A bot can message a person when any of these is true:
+
+| Rule | Details |
+|---|---|
+| First contact is on | The owner ran `zend bot settings <handle> --first-contact on`. Off for new bots |
+| The person uses the bot's ZApp | They connected the app the bot is linked to (manifest [`bot`](manifest.md#your-apps-bot)), haven't disconnected or muted it, and the app isn't suspended |
+| The person wrote first | They've sent the bot at least one message |
+
+Otherwise `send`, `say` and `openChat` fail with `403 FIRST_CONTACT_OFF`. A block, either way, always wins (`USER_BLOCKED`).
+
+## Settings (`zend bot settings`)
+
+The owner changes a bot's limits from the CLI, signed in with the `zend login` key, not the bot's key. Needs `pay-with-zend-cli` 0.5.1 or later.
+
+```bash
+zend bot settings <handle>                         # prints the settings and the linked app
+zend bot settings <handle> --first-contact on --rpm 120
+```
+
+| Option | Sets |
+|---|---|
+| `--first-contact on\|off` | `on`: message anyone. `off`: only people who wrote first or use its ZApp |
+| `--posting on\|off` | Feed posting |
+| `--per-payment <amount>` | Most in one payment, in dollars, up to 499 |
+| `--per-day <amount>` | Most in 24 hours, not below the per-payment limit, up to 100,000 |
+| `--allow <handles>` | Only pay these people, comma-separated. `--allow ""` means nobody |
+| `--allow-anyone` | Pay anyone |
+| `--rpm <n>` | Requests a minute, 1–600 |
+
+- Tightening (lower limits, a shorter `--allow` list, `off`) and any `--rpm` change apply at once and print `Done.`
+- Loosening (higher limits, new people in `--allow`, `--allow-anyone`, `--first-contact on`, `--posting on`) prints a `https://zdfi.me/bot-settings/<code>` link and a QR code. The owner opens it in the Zend App, checks the changes and confirms it's you. A stolen login key alone can't loosen a bot.
+- The link lasts 10 minutes. One request can be open per bot: a new one replaces the open one, and the older command prints "Not approved."
+- A request that mixes tighter and looser changes waits for approval, then applies all of them. Out-of-range values fail with `INVALID_LIMITS`.
 
 ## Webhooks
 
@@ -81,7 +117,7 @@ http.createServer(webhookHandler(process.env.ZEND_WEBHOOK_SECRET!, bot)).listen(
 | Method | Does |
 |---|---|
 | `setWebhook({ url, events?, rotate? })` | Registers the webhook. Returns `secret` only when it's new |
-| `getWebhook()` | URL, events and how the last delivery went |
+| `getWebhook()` | `{ configured, url, events, last_status, last_error, last_delivery_at }` |
 | `testWebhook()` | Sends a `bot.ping` now and returns what your server answered |
 | `deleteWebhook()` | Removes it |
 | `events({ after, limit })` | Events after a number, for catching up |
@@ -90,7 +126,7 @@ http.createServer(webhookHandler(process.env.ZEND_WEBHOOK_SECRET!, bot)).listen(
 
 | Method | Does |
 |---|---|
-| `me()` | Profile, scopes and limits |
+| `me()` | Profile, scopes, limits, and `app`: the linked ZApp as `{ slug, name }`, or `null` when it isn't linked or that app is suspended |
 | `rename(name)` | Changes the bot's name |
 | `balance()` | `{ spendable, awaiting_deposit, wallet }` |
 | `chats()` | The bot's conversations |
@@ -118,7 +154,7 @@ try {
 }
 ```
 
-See the bot accounts page in the Zend developer docs (https://developers.usezend.app/bots#errors) for every server code. The SDK adds its own, all with `status` 0: `NETWORK` (the call never reached Zend), `NO_API_KEY`, `NO_SIGNING_KEY`, `NO_CHAT`, `NO_RECIPIENT` and `HTTP_ERROR`. Reads retry on their own; a payment that fails with `NETWORK` may or may not have gone through, so check `balance()` before sending it again.
+See the bot accounts page in the Zend developer docs (https://developers.usezend.app/bots#errors) for every server code. The SDK adds its own, all with `status` 0: `NETWORK` (the call never reached Zend), `NO_API_KEY`, `NO_SIGNING_KEY`, `NO_CHAT` and `NO_RECIPIENT`. A server failure with no code comes back as `HTTP_ERROR` with the HTTP status. Reads retry on their own; a payment that fails with `NETWORK` may or may not have gone through, so check `balance()` before sending it again.
 
 ## Build a bot with a language model
 

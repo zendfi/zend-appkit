@@ -47,8 +47,9 @@ Check progress: `zend apps review <slug>` or Settings → Developer.
 
 After listing:
 - Changes to name, icon or copy keep the listing.
-- Changes to `origins`, `permissions`, `resolverKey`, `custody`, `results` or `visibility` send the
-  app back to review. Until approved, the new version is live but unlisted.
+- Changes to `origins`, `permissions`, `resolverKey`, `custody`, `results`, `visibility` or `bot`
+  (adding, changing or removing it) send the app back to review. Zend compares against the last
+  version it approved. Until approved, the new version is live but unlisted.
 - Users can report your app. Many reports in 24 hours suspend it until Zend reviews it.
 
 ## Fairness with `zend.attest`

@@ -232,7 +232,14 @@ export interface Zend {
      * rules before the host confirms.
      */
     create(p: { joinInSecs: number; resolveInSecs: number; maxPlayers: number;
-      disputeSecs?: number; reference?: string; interactionId?: string } & ({ amount: number } | { price: { ngn: number } })): Promise<Prize>;
+      disputeSecs?: number; reference?: string; interactionId?: string;
+      /**
+       * How Zend words it. `"prize"` (default): games and contests ("Put up a prize", "Join for a
+       * chance to win"). `"hold"`: money held for someone until your rules say who gets paid
+       * (jobs, deals, bounties, deposits): "Hold ₦15,000", "Join to get paid from". Only the words
+       * change; the rules are the same.
+       */
+      kind?: "prize" | "hold" } & ({ amount: number } | { price: { ngn: number } })): Promise<Prize>;
     /** Player joins (free). Only joined players can win. */
     join(id: string): Promise<Prize>;
     /** Host cancels during the wait after results; everything returns to the host. */
@@ -341,6 +348,8 @@ export interface Prize {
   status: "open" | "resolved" | "paid" | "refunded";
   winners: { address: string; app_user_id: string | null; amount_usd: number }[] | null;
   joined: boolean; is_host: boolean; reference: string | null;
+  /** `"prize"` or `"hold"`, as set at create. */
+  kind?: "prize" | "hold";
 }
 
 export interface InitOptions {

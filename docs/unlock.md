@@ -93,9 +93,9 @@ await zend.unlock.gift({ item: "issue-42", to: friend.pick });  // or give yours
 
 ## Costs
 
-The buyer pays the price and nothing else. Network costs come out of your app's monthly network budget
-(`zend apps info`): listing an item about 0.004 SUI, each purchase or gift about 0.002 SUI.
-Checking access costs nothing.
+The buyer pays the price and nothing else. Listing, changing a listing, each purchase and each gift come
+out of your app's monthly network budget, at the network fee each one actually cost. `zend apps info`
+shows what you've used. Checking access costs nothing.
 
 ## Checking it yourself
 

@@ -20,6 +20,11 @@ app.usezend.app) and use Zend sign-in, payments, money links, interactions, and 
 | [unlock.md](unlock.md) | Pay-to-read: listings, encrypting content, buying, gifts, reading |
 | [copy-guide.md](copy-guide.md) | Plain-language rules for anything users see |
 
-Quickstart: [../README.md](../README.md). Example app: [../examples/coinflip](../examples/coinflip).
+Quickstart: [../README.md](../README.md). Examples:
+
+- [../examples/coinflip](../examples/coinflip): a chat ZApp with no server.
+- [../examples/zapp-check](../examples/zapp-check): a test ZApp you run yourself. It checks
+  interactions, cards, live rooms, a linked bot and a $1 prize against production.
+- [../examples/bots](../examples/bots): bot accounts run with `@zendfi/appkit/bot`.
 
 Base URL in examples: `$ZEND` = `https://api.usezend.app`. All API paths are under `/api/zend/v2`.

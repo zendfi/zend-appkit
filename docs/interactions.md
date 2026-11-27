@@ -55,3 +55,19 @@ Your server gets `interaction.created` / `interaction.updated` webhooks.
 
 `https://app.usezend.app/i/<id>` opens your app on `/?interaction=<id>` for anyone allowed to
 see it, after sign-in if needed.
+
+### Links in chat messages
+
+Zend makes these links tappable in any chat message, from a person or a bot, and opens your app
+inside Zend:
+
+| Link | Opens |
+|---|---|
+| `app.usezend.app/apps/<slug>?…` | Your entry page, with the link's params |
+| `app.usezend.app/i/int_…` | Your app on that interaction |
+
+- `https://` is optional. The slug is 2–31 characters of `a-z`, `0-9` and `-`.
+- Params: up to 8 reach your page. Keys match `^[a-z][a-z0-9_]{0,31}$`, values are up to 256
+  characters, and `interaction`, `start` and `from` are dropped. Anything else is dropped silently.
+- Punctuation at the end of a sentence isn't part of the link.
+- Other links stay plain text.

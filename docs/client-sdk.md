@@ -28,21 +28,23 @@ out `avatar`.
 - `username` is `null` until the user picks one.
 - Send `appSession` to your server and call `verifySession` (see [server-api.md](server-api.md)).
 
-## pay({ to, amount, note?, reference? })
+## pay({ to, amount | price, note?, reference? })
 
-Sends money to a Zend user. `to` must be `@username`. `amount` in USD, 0.01–10,000.
+Sends money to a Zend user. `to` must be `@username`. Give `amount` in USD (0.01–10,000) or
+`price: { ngn }` in Naira; Zend converts a Naira price at the current rate and shows ₦ on its sheet.
 Needs `pay`. Zend checks your limits, shows its confirm sheet, sends, and records the payment.
 Returns `{ paymentId, status }`. Confirm on your server with the `payment.completed` webhook.
 
-## request({ amount?, note?, maxPayments?, reference? })
+## request({ amount? | price?, note?, maxPayments?, reference? })
 
-Creates an ask link others can pay. Omit `amount` to let payers choose. Needs `request_payment`.
+Creates an ask link others can pay. Omit `amount` and `price` to let payers choose. With
+`price: { ngn }` the link asks for that many Naira whenever it's paid. Needs `request_payment`.
 Returns `{ id, url }`; you may share `url` yourself.
 
-## createLink({ amount, uses?, note?, reference? })
+## createLink({ amount | price, uses?, note?, reference? })
 
-Creates a money link anyone holding it can collect. `amount` is per person, minimum 1; `uses`
-1–100. Needs `create_link`. Zend opens the share sheet itself; you only get `{ id, status }`.
+Creates a money link anyone holding it can collect. `amount` (USD) or `price: { ngn }` is per
+person, at least $0.10 today; the whole link holds at most $20 today. `uses` 1–100. Needs `create_link`. Zend opens the share sheet itself; you only get `{ id, status }`.
 You'll get `link.claimed` each time someone collects.
 
 ## interaction.create({ type, participants?, data?, visibility?, expiresInSecs? })

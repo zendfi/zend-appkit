@@ -11,9 +11,12 @@ sheet with your app name, the amount, the recipient, and where the money goes; t
 | Recipient needs Zend? | Yes | Payers sign in | No, they sign in to collect |
 | You receive | `paymentId` | `id`, `url` | `id` only (Zend shares it) |
 | Webhook | `payment.completed` | `payment.completed` per payer | `link.claimed` per collector |
-| Minimum | $0.01 | $0.01 | $1 per person |
+| Minimum | $0.01 | $0.01 | $0.10 per person today |
 
-Amounts are USD today; Zend shows users Naira once a rate source is live.
+Every money call takes `amount` in US dollars or `price: { ngn }` in Naira. With a Naira price,
+Zend converts at the current rate and shows ₦ on its sheet; for `pay`, `payment.completed`
+carries `price_ngn`, `ngn_per_usd` and `rate_id`. An ask link made with `price: { ngn }` asks for that
+many Naira whenever it's paid.
 
 ## reference
 
@@ -31,8 +34,10 @@ for that money action. For money links it's also stored with the link on-chain.
 | People per link | 5 | 50 | 100 |
 | Cards per user per day | 20 | 50 | 100 |
 
-Zend-wide limits also apply (for example a $100 cap per money link while the contract is
-unaudited). Limit errors: `APP_LIMIT_AMOUNT`, `APP_LIMIT_DAILY`, `APP_LIMIT_USES`.
+Zend-wide limits apply on top, so the effective limit is the lower of the two. Today a money link
+holds at most $20, all uses together (`ABOVE_LINK_MAXIMUM`), on every tier. Prizes:
+[prizes.md](prizes.md#limits). Limit errors: `APP_LIMIT_AMOUNT`, `APP_LIMIT_DAILY`,
+`APP_LIMIT_USES`.
 
 ## Money links behave like cash
 

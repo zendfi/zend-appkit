@@ -38,8 +38,23 @@ Name one of your bots in `bot` (`"bot": "kobolt"`) to make it the app's own auto
 - The consent sheet tells people "@kobolt, its automated account, can message you about what you do in Kobolt."
 - People who connected the app (and haven't muted it) can get messages from the bot without writing to it first. Everyone else still has to write first, unless you turn first contact on.
 - Zend shows **Automated · from Kobolt** under the bot's name in chats and on its profile. Tapping it opens the app.
-- `bot.me()` returns `app: { slug, name }` for a linked bot.
-- Links to your app in the bot's messages (`https://app.usezend.app/apps/<slug>?deal=12`) open the app inside Zend. Up to 8 params reach your entry page; `interaction`, `start` and `from` are dropped.
+- `bot.me()` returns `app: { slug, name }` for a linked bot. People payloads (chats, profiles)
+  describe it with `automated: true` and `automated_app: { slug, name }`.
+- Links to your app in the bot's messages (`https://app.usezend.app/apps/<slug>?deal=12`) open the app inside Zend. See [Links in chat messages](interactions.md#links-in-chat-messages).
+
+Rules:
+
+| Rule | Detail |
+|---|---|
+| Handle | 3–20 characters of `a-z`, `0-9`, `.` and `_`. A leading `@` is removed and the handle is lower-cased |
+| Owner | An active bot account owned by the app's owner (made with `zend bot create`) |
+| One app per bot | A bot linked to another app is refused |
+| Review | Adding, changing or removing `bot` sends a listed app back to review |
+| Unlink | Leave `bot` out and deploy |
+| Suspended app | The link has no effect: no "from" line, `app` is `null`, and connecting the app no longer lets the bot write first |
+
+A bad handle, a handle that isn't one of your active bots, or a bot linked to another app fails
+the upload with `INVALID_MANIFEST`, and the reason is in `errors`.
 
 ## App icon
 
