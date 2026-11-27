@@ -62,3 +62,16 @@ const { pairs } = await zend.blockedPairs(["zu_…", "zu_…", "zu_…"]);
 `POST …/pay-check`, `POST …/pay-report`, `POST /apps/interactions`, `GET|PATCH /apps/interactions/:id`,
 `POST /apps/cards`, `GET /apps/cards/:id`, `GET /apps/feed`, `GET /me/connected-apps`.
 You don't call these directly; the SDK reaches them through Zend.
+
+## Devices your app runs
+
+```ts
+const d = await zend.createDevice({ name: "Hall B, machine 3", hardware: "esp32" }); // key + secret, once
+await zend.setDeviceConfig(d.device_id, { price_ngn: 600 });
+await zend.sendDeviceCommand(d.device_id, "open", { locker: 4 });
+await zend.listDevices();
+await zend.removeDevice(d.device_id);
+```
+
+Payments go to your payout account; events reach your webhook as `device.<type>`. Check a
+`device.reading` receipt with `verifyDeviceReading(receipt, zendKey)` before using it.

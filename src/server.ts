@@ -116,6 +116,30 @@ export class ZendServer {
   updateInteraction(id: string, p: { state: string; data?: object; idempotency_key: string; expected_version?: number }) {
     return this.req("PATCH", `/apps/server/interactions/${id}`, p);
   }
+
+  // ── Devices your app runs (ESP32, Raspberry Pi…). Payments go to your payout account; every
+  //    device event reaches your webhook as `device.<type>` with `device_id`. ──
+
+  /** Makes a device. Returns its key and signing secret once: flash them onto the board. */
+  createDevice(p: { name: string; hardware?: string; max_request_ngn?: number }): Promise<{
+    device_id: string; device_key: string; signing_secret: string; name: string;
+  }> {
+    return this.req("POST", "/apps/server/devices", p);
+  }
+  listDevices(): Promise<{ devices: { id: string; name: string; hardware: string | null; last_seen_at: string | null; paused: boolean; config: Record<string, unknown> }[] }> {
+    return this.req("GET", "/apps/server/devices");
+  }
+  /** Replaces the device's settings; it hears `config.updated` within seconds. Up to 4 KB. */
+  setDeviceConfig(id: string, config: Record<string, unknown>): Promise<{ ok: true }> {
+    return this.req("PUT", `/apps/server/devices/${id}/config`, { config });
+  }
+  /** Sends a command (`open`, `show_scores`); the device answers and you get `device.command.acked`. */
+  sendDeviceCommand(id: string, name: string, args?: Record<string, unknown>): Promise<{ id: string; status: "sent" }> {
+    return this.req("POST", `/apps/server/devices/${id}/commands`, { name, args });
+  }
+  removeDevice(id: string): Promise<{ ok: true }> {
+    return this.req("POST", `/apps/server/devices/${id}/remove`);
+  }
 }
 
 export interface UnlockListing {
@@ -194,4 +218,17 @@ export function verifyWebhook(rawBody: string, header: string, secret: string, t
   const a = Buffer.from(expected, "hex");
   const b = Buffer.from(parts.v1, "hex");
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Checks a device reading receipt (from `device.reading` webhooks or
+ * `GET /api/zend/v2/devices/readings/:id`) against Zend's attestation key
+ * (`GET /api/zend/v2/apps/attest/key`): sha256(signed_body) == reading_hash and the signature is
+ * Zend's. Then use `JSON.parse(signed_body)`, not any other copy of the values.
+ */
+export function verifyDeviceReading(r: { signed_body: string; reading_hash: string; signature: string }, zendPublicKeyHex: string): boolean {
+  const hash = createHash("sha256").update(r.signed_body).digest();
+  if (hash.toString("hex") !== r.reading_hash) return false;
+  const pub = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(zendPublicKeyHex, "hex")]), format: "der", type: "spki" });
+  return verify(null, hash, pub, Buffer.from(r.signature, "hex"));
 }
