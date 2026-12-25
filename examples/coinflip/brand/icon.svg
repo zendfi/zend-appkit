@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbd470"/>
+      <stop offset="1" stop-color="#f0a22a"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#ffe7a3"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+
+  <!-- where the coin has been: a dotted trail from the hand to the top of its arc -->
+  <path d="M236 836 C 196 600, 292 360, 470 250" fill="none" stroke="#0f0f0e" stroke-opacity="0.8" stroke-width="22" stroke-linecap="round" stroke-dasharray="1 50"/>
+
+  <!-- shadow on the ground -->
+  <ellipse cx="560" cy="858" rx="210" ry="38" fill="#7a4a00" opacity="0.28" filter="url(#soft)"/>
+
+  <!-- the coin, caught mid-flip: edge first, then the face on top -->
+  <g transform="rotate(-22 560 520)">
+    <ellipse cx="560" cy="590" rx="236" ry="132" fill="#c98512"/>
+    <rect x="324" y="520" width="472" height="70" fill="#c98512"/>
+    <ellipse cx="560" cy="520" rx="236" ry="132" fill="url(#face)"/>
+    <ellipse cx="560" cy="520" rx="236" ry="132" fill="none" stroke="#e0a21f" stroke-width="16"/>
+    <ellipse cx="560" cy="520" rx="186" ry="102" fill="none" stroke="#c98512" stroke-width="9" stroke-dasharray="3 22" stroke-linecap="round"/>
+    <!-- a star, because it's a coin -->
+    <path d="M560 452 L579 504 L636 508 L592 543 L607 598 L560 566 L513 598 L528 543 L484 508 L541 504 Z" fill="#e0a21f" transform="translate(0 -20) scale(1 .8) translate(0 130)"/>
+  </g>
+
+  <!-- sparkles -->
+  <g fill="#fffaf0">
+    <path d="M800 210 C 806 252 822 268 864 274 C 822 280 806 296 800 338 C 794 296 778 280 736 274 C 778 268 794 252 800 210 Z"/>
+    <path d="M206 330 C 210 356 220 366 246 370 C 220 374 210 384 206 410 C 202 384 192 374 166 370 C 192 366 202 356 206 330 Z"/>
+  </g>
+</svg>

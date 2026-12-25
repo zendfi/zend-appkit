@@ -24,6 +24,11 @@ Unknown top-level fields are rejected.
 | `limits` | object | no | Only `cardsPerUserPerDay`, ≤ your tier |
 | `description` | string | public apps | One line for Discover, ≤ 140 chars, plain language |
 | `category` | string | no | `games`, `friends`, `events`, `community` or `tools` (Discover section) |
+| `about` | string | no | The long description on your Discover page. Up to 1200 characters in at most 8 paragraphs (a blank line between them), plain language. Changing it never sends a listed app back to review |
+| `whatsNew` | string | no | What changed in this version. One line, up to 280 characters, plain language. Shown with the version and date |
+| `website` | string | no | Your website: `https://`, no username or password in the link, up to 200 characters |
+| `brandColor` | string | no | Your app's colour as `#rrggbb`. Zend uses it on the screens it draws around your app (welcome, consent, loading) |
+| `standalone` | boolean | no | `true` to open at `<slug>.z.usezend.app`. Your pages must allow it: see "Your own address" in the screen guide |
 | `developer` | object | public apps | `{ name, support, privacy }` (support: email or https; privacy: https) |
 | `results` | `none` \| `app` \| `checked` | no (`none`) | How results are decided; required (not `none`) with `prize` |
 | `resolverKey` | hex string | with `prize` | 32-byte Ed25519 public key that signs prize results |

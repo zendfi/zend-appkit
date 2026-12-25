@@ -52,6 +52,25 @@ After listing:
   version it approved. Until approved, the new version is live but unlisted.
 - Users can report your app. Many reports in 24 hours suspend it until Zend reviews it.
 
+## 4. What a good listing looks like
+People decide on your Discover page before they open anything. Give them:
+- **A tagline** (`description`): one line that says what it is and who it's for.
+- **An icon:** `zend apps icon <slug> ./icon.png`, square, at least 256 px.
+- **3 to 5 screenshots:** `zend apps screenshots <slug> ./home.png ./play.png ./results.png`.
+- **An `about`** of a few short paragraphs, and a `whatsNew` when you ship something.
+Screenshots:
+- 2 to 8 images, PNG, JPEG or WebP, up to 2 MB each. The short side is at least 480 px and the
+  shape is between 1:2.2 and 2.2:1, so a phone screenshot works as it is.
+- Each upload replaces the whole set: `zend apps screenshots <slug> --clear` removes them.
+- Zend re-encodes every image, so anything hidden in the file is dropped. At most 5 uploads a day.
+- For a public app, a new set waits for a Zend admin and your current one stays until then. Check
+  with `zend apps info <slug>`.
+- Show your real app. Screenshots are refused if they mock up features that don't exist, show
+  other brands, say anything about money your app can't do, or show other people's faces or private
+  details.
+Zend also writes a "What this app can do" panel for your page from your manifest's permissions, so
+the permissions you ask for are what people read. Ask only for what you use.
+
 ## Fairness with `zend.attest`
 
 Commit before play, reveal after, and let anyone check:
