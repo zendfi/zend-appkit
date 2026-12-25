@@ -49,5 +49,7 @@
     "privacy": "https://usezend.app/privacy"
   },
   "description": "Flip a coin with a friend in your chat. Winner gets bragging rights.",
-  "category": "games"
+  "category": "games",
+  "standalone": true,
+  "brandColor": "#f4b740"
 }
